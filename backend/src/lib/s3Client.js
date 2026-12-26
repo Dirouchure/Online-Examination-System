@@ -14,12 +14,18 @@ const s3Config = {
   requestChecksumCalculation: "WHEN_REQUIRED",
 };
 
-if (process.env.AWS_ENDPOINT_URL) {
-  s3Config.endpoint = process.env.AWS_ENDPOINT_URL;
+const useLocalStack = process.env.USE_LOCALSTACK === "true";
+
+if (useLocalStack) {
+  s3Config.endpoint =
+    process.env.AWS_ENDPOINT_URL || "http://localhost:4566";
   s3Config.forcePathStyle = true;
   s3Config.credentials = {
     accessKeyId: process.env.AWS_ACCESS_KEY_ID || "test",
     secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY || "test",
+    ...(process.env.AWS_SESSION_TOKEN
+      ? { sessionToken: process.env.AWS_SESSION_TOKEN }
+      : {}),
   };
 }
 
