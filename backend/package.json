@@ -1,0 +1,25 @@
+{
+  "name": "online-exam-backend",
+  "version": "1.0.0",
+  "description": "Node.js AWS Lambda backend using DynamoDB and S3 for Online Examination System",
+  "main": "src/localServer.js",
+  "scripts": {
+    "dev": "node src/localServer.js",
+    "start": "node src/localServer.js",
+    "db:init": "node src/db/initTables.js",
+    "db:seed": "node src/db/seedData.js"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.670.0",
+    "@aws-sdk/client-s3": "^3.670.0",
+    "@aws-sdk/lib-dynamodb": "^3.670.0",
+    "@aws-sdk/s3-request-presigner": "^3.670.0",
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.0",
+    "jsonwebtoken": "^9.0.2",
+    "nodemailer": "^11.3.0",
+    "uuid": "^10.0.0"
+  }
+}

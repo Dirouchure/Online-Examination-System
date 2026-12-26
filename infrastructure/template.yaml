@@ -1,0 +1,791 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Online Examination System - Serverless Cloud Computing Backend
+  (API Gateway + AWS Lambda + Amazon DynamoDB + Amazon S3)
+
+Globals:
+  Function:
+    Runtime: nodejs20.x
+    Timeout: 15
+    MemorySize: 256
+    CodeUri: ../backend/
+    Environment:
+      Variables:
+        USERS_TABLE: !Ref UsersTable
+        EXAMS_TABLE: !Ref ExamsTable
+        QUESTIONS_TABLE: !Ref QuestionsTable
+        ATTEMPTS_TABLE: !Ref AttemptsTable
+        AUDIT_LOGS_TABLE: !Ref AuditLogsTable
+        S3_BUCKET_NAME: !Ref ExamAssetsBucket
+        JWT_SECRET: !Ref JwtSecretParameter
+        SMTP_HOST: !Ref SmtpHostParameter
+        SMTP_PORT: !Ref SmtpPortParameter
+        SMTP_SECURE: !Ref SmtpSecureParameter
+        SMTP_USER: !Ref SmtpUserParameter
+        SMTP_PASS: !Ref SmtpPassParameter
+        SMTP_FROM: !Ref SmtpFromParameter
+
+Parameters:
+  JwtSecretParameter:
+    Type: String
+    NoEcho: true
+    Default: change-this-production-jwt-secret
+    Description: Secret key used to sign JWT authentication tokens
+  SmtpHostParameter:
+    Type: String
+    Default: ''
+  SmtpPortParameter:
+    Type: String
+    Default: '587'
+  SmtpSecureParameter:
+    Type: String
+    Default: 'false'
+  SmtpUserParameter:
+    Type: String
+    Default: ''
+  SmtpPassParameter:
+    Type: String
+    NoEcho: true
+    Default: ''
+  SmtpFromParameter:
+    Type: String
+    Default: ''
+
+Resources:
+  # ---------------------------------------------------------------------------
+  # Amazon API Gateway (HTTP API with CORS)
+  # ---------------------------------------------------------------------------
+  ExamHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins:
+          - "*"
+        AllowHeaders:
+          - Content-Type
+          - Authorization
+        AllowMethods:
+          - GET
+          - POST
+          - PUT
+          - DELETE
+          - OPTIONS
+
+  # ---------------------------------------------------------------------------
+  # Amazon S3 Bucket (Question Media, Student Uploads, Result Reports)
+  # ---------------------------------------------------------------------------
+  ExamAssetsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      CorsConfiguration:
+        CorsRules:
+          - AllowedHeaders:
+              - "*"
+            AllowedMethods:
+              - GET
+              - PUT
+              - POST
+              - HEAD
+            AllowedOrigins:
+              - "*"
+            MaxAge: 3600
+
+  # ---------------------------------------------------------------------------
+  # Amazon DynamoDB Tables
+  # ---------------------------------------------------------------------------
+  UsersTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: OnlineExam_Users
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: userId
+          AttributeType: S
+        - AttributeName: email
+          AttributeType: S
+      KeySchema:
+        - AttributeName: userId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: EmailIndex
+          KeySchema:
+            - AttributeName: email
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
+
+  ExamsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: OnlineExam_Exams
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: examId
+          AttributeType: S
+        - AttributeName: createdBy
+          AttributeType: S
+      KeySchema:
+        - AttributeName: examId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: CreatorIndex
+          KeySchema:
+            - AttributeName: createdBy
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
+
+  QuestionsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: OnlineExam_Questions
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: examId
+          AttributeType: S
+        - AttributeName: questionId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: examId
+          KeyType: HASH
+        - AttributeName: questionId
+          KeyType: RANGE
+
+  AttemptsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: OnlineExam_Attempts
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: attemptId
+          AttributeType: S
+        - AttributeName: studentId
+          AttributeType: S
+        - AttributeName: examId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: attemptId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: StudentIndex
+          KeySchema:
+            - AttributeName: studentId
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
+        - IndexName: ExamIndex
+          KeySchema:
+            - AttributeName: examId
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
+
+  AuditLogsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: OnlineExam_AuditLogs
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: entityId
+          AttributeType: S
+        - AttributeName: eventKey
+          AttributeType: S
+        - AttributeName: actorId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: entityId
+          KeyType: HASH
+        - AttributeName: eventKey
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: ActorIndex
+          KeySchema:
+            - AttributeName: actorId
+              KeyType: HASH
+            - AttributeName: eventKey
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  # ---------------------------------------------------------------------------
+  # AWS Lambda Functions (Node.js)
+  # ---------------------------------------------------------------------------
+  RegisterFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: src/handlers/auth/register.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref UsersTable
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ExamHttpApi
+            Path: /auth/register
+            Method: POST
+
+  LoginFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: src/handlers/auth/login.handler
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref UsersTable
+        - S3ReadPolicy:
+            BucketName: !Ref ExamAssetsBucket
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ExamHttpApi
+            Path: /auth/login
+            Method: POST
+
+  ForgotPasswordRequestFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: src/handlers/auth/forgotPasswordRequest.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref UsersTable
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ExamHttpApi
+            Path: /auth/forgot-password/request
+            Method: POST
+
+  ResetPasswordFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: src/handlers/auth/resetPassword.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref UsersTable
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ExamHttpApi
+            Path: /auth/forgot-password/reset
+            Method: POST
+
+  MeFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: src/handlers/auth/me.handler
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref UsersTable
+        - S3ReadPolicy:
+            BucketName: !Ref ExamAssetsBucket
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ExamHttpApi
+            Path: /auth/me
+            Method: GET
+
+  UpdateProfileFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: src/handlers/auth/updateProfile.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref UsersTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref AuditLogsTable
+        - S3CrudPolicy:
+            BucketName: !Ref ExamAssetsBucket
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ExamHttpApi
+            Path: /auth/profile
+            Method: PUT
+
+  CreateExamFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: src/handlers/exams/createExam.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ExamsTable
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ExamHttpApi
+            Path: /exams
+            Method: POST
+
+  ListExamsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: src/handlers/exams/listExams.handler
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref ExamsTable
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ExamHttpApi
+            Path: /exams
+            Method: GET
+
+  GetExamFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: src/handlers/exams/getExam.handler
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref ExamsTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref QuestionsTable
+        - S3ReadPolicy:
+            BucketName: !Ref ExamAssetsBucket
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ExamHttpApi
+            Path: /exams/{examId}
+            Method: GET
+
+  UpdateExamFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: src/handlers/exams/updateExam.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ExamsTable
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ExamHttpApi
+            Path: /exams/{examId}
+            Method: PUT
+
+  DeleteExamFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: src/handlers/exams/deleteExam.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ExamsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref QuestionsTable
+        - S3CrudPolicy:
+            BucketName: !Ref ExamAssetsBucket
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ExamHttpApi
+            Path: /exams/{examId}
+            Method: DELETE
+
+  GetExamAnalyticsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: src/handlers/exams/getAnalytics.handler
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref ExamsTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref QuestionsTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref AttemptsTable
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ExamHttpApi
+            Path: /exams/{examId}/analytics
+            Method: GET
+
+  AddQuestionFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: src/handlers/questions/addQuestion.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ExamsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref QuestionsTable
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ExamHttpApi
+            Path: /exams/{examId}/questions
+            Method: POST
+
+  UpdateQuestionFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: src/handlers/questions/updateQuestion.handler
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref ExamsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref QuestionsTable
+        - S3CrudPolicy:
+            BucketName: !Ref ExamAssetsBucket
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ExamHttpApi
+            Path: /exams/{examId}/questions/{questionId}
+            Method: PUT
+
+  DeleteQuestionFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: src/handlers/questions/deleteQuestion.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ExamsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref QuestionsTable
+        - S3CrudPolicy:
+            BucketName: !Ref ExamAssetsBucket
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ExamHttpApi
+            Path: /exams/{examId}/questions/{questionId}
+            Method: DELETE
+
+  GetUploadUrlFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: src/handlers/questions/getUploadUrl.handler
+      Policies:
+        - S3CrudPolicy:
+            BucketName: !Ref ExamAssetsBucket
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ExamHttpApi
+            Path: /uploads/presign
+            Method: POST
+
+  UploadDirectFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: src/handlers/questions/uploadDirectToS3.handler
+      Policies:
+        - S3CrudPolicy:
+            BucketName: !Ref ExamAssetsBucket
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ExamHttpApi
+            Path: /uploads/direct
+            Method: POST
+
+  StartAttemptFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: src/handlers/attempts/startAttempt.handler
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref ExamsTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref QuestionsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref AttemptsTable
+        - S3ReadPolicy:
+            BucketName: !Ref ExamAssetsBucket
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ExamHttpApi
+            Path: /exams/{examId}/start
+            Method: POST
+
+  SaveProgressFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: src/handlers/attempts/saveProgress.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref AttemptsTable
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ExamHttpApi
+            Path: /attempts/{attemptId}/save
+            Method: PUT
+
+  SubmitExamFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: src/handlers/attempts/submitExam.handler
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref ExamsTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref QuestionsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref AttemptsTable
+        - S3CrudPolicy:
+            BucketName: !Ref ExamAssetsBucket
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ExamHttpApi
+            Path: /attempts/{attemptId}/submit
+            Method: POST
+
+  GetResultsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: src/handlers/attempts/getResults.handler
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref AttemptsTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref ExamsTable
+        - S3ReadPolicy:
+            BucketName: !Ref ExamAssetsBucket
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ExamHttpApi
+            Path: /results
+            Method: GET
+
+  GetResultDetailFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: src/handlers/attempts/getResultDetail.handler
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref AttemptsTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref ExamsTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref QuestionsTable
+        - S3ReadPolicy:
+            BucketName: !Ref ExamAssetsBucket
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ExamHttpApi
+            Path: /results/{attemptId}
+            Method: GET
+
+  ProcessS3UploadFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: src/handlers/events/processS3Upload.handler
+      Policies:
+        - S3ReadPolicy:
+            BucketName: !Ref ExamAssetsBucket
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ExamsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref QuestionsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref AuditLogsTable
+      Events:
+        S3ObjectCreated:
+          Type: S3
+          Properties:
+            Bucket: !Ref ExamAssetsBucket
+            Events: s3:ObjectCreated:*
+
+  ChangePasswordFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: src/handlers/auth/changePassword.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref UsersTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref AuditLogsTable
+        - S3CrudPolicy:
+            BucketName: !Ref ExamAssetsBucket
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ExamHttpApi
+            Path: /auth/password
+            Method: PUT
+
+  GetLeaderboardFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: src/handlers/exams/getLeaderboard.handler
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref ExamsTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref AttemptsTable
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ExamHttpApi
+            Path: /exams/{examId}/leaderboard
+            Method: GET
+
+  ImportQuestionsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: src/handlers/questions/importQuestionsFromS3.handler
+      Policies:
+        - S3ReadPolicy:
+            BucketName: !Ref ExamAssetsBucket
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ExamsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref QuestionsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref AuditLogsTable
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ExamHttpApi
+            Path: /exams/{examId}/import
+            Method: POST
+
+  ListAuditLogsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: src/handlers/audit/listAuditLogs.handler
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref AuditLogsTable
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ExamHttpApi
+            Path: /audit-logs
+            Method: GET
+
+  AdminOverviewFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: src/handlers/admin/getSystemOverview.handler
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref UsersTable
+        - S3ReadPolicy:
+            BucketName: !Ref ExamAssetsBucket
+        - DynamoDBReadPolicy:
+            TableName: !Ref ExamsTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref AttemptsTable
+        - S3ReadPolicy:
+            BucketName: !Ref ExamAssetsBucket
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ExamHttpApi
+            Path: /admin/overview
+            Method: GET
+
+  AdminListUsersFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: src/handlers/admin/listUsers.handler
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref UsersTable
+        - S3ReadPolicy:
+            BucketName: !Ref ExamAssetsBucket
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ExamHttpApi
+            Path: /admin/users
+            Method: GET
+
+  AdminCreateUserFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: src/handlers/admin/createUser.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref UsersTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref AuditLogsTable
+        - S3CrudPolicy:
+            BucketName: !Ref ExamAssetsBucket
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ExamHttpApi
+            Path: /admin/users
+            Method: POST
+
+  AdminUpdateUserFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: src/handlers/admin/updateUser.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref UsersTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref AuditLogsTable
+        - S3CrudPolicy:
+            BucketName: !Ref ExamAssetsBucket
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ExamHttpApi
+            Path: /admin/users/{userId}
+            Method: PUT
+
+  AdminDeleteUserFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: src/handlers/admin/deleteUser.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref UsersTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref AuditLogsTable
+        - S3CrudPolicy:
+            BucketName: !Ref ExamAssetsBucket
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ExamHttpApi
+            Path: /admin/users/{userId}
+            Method: DELETE
+
+Outputs:
+  ApiBaseUrl:
+    Description: API Gateway endpoint URL
+    Value: !Sub "https://${ExamHttpApi}.execute-api.${AWS::Region}.amazonaws.com"
+  ExamAssetsBucketName:
+    Description: S3 bucket for exam assets and reports
+    Value: !Ref ExamAssetsBucket
