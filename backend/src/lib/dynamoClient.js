@@ -1,19 +1,31 @@
+
 require('dotenv').config();
+
 const { DynamoDBClient } = require('@aws-sdk/client-dynamodb');
 const { DynamoDBDocumentClient } = require('@aws-sdk/lib-dynamodb');
 
+// AWS region
+const region = process.env.AWS_REGION || 'eu-north-1';
+
+// LocalStack is enabled only when explicitly requested.
+const useLocalStack = process.env.USE_LOCALSTACK === 'true';
+
 const clientConfig = {
-  region: process.env.AWS_REGION || 'us-east-1',
+  region,
 };
 
-if (process.env.AWS_ENDPOINT_URL) {
-  clientConfig.endpoint = process.env.AWS_ENDPOINT_URL;
+// Local development only
+if (useLocalStack) {
+  clientConfig.endpoint =
+    process.env.AWS_ENDPOINT_URL || 'http://localhost:4566';
+
   clientConfig.credentials = {
     accessKeyId: process.env.AWS_ACCESS_KEY_ID || 'test',
     secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY || 'test',
   };
 }
 
+// Production uses the standard AWS endpoint and AWS SDK credentials.
 const rawDynamoClient = new DynamoDBClient(clientConfig);
 
 const docClient = DynamoDBDocumentClient.from(rawDynamoClient, {

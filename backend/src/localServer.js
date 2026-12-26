@@ -103,6 +103,6 @@ app.get('/instructor/students', adaptLambda(instructorListStudentsHandler));
 app.put('/instructor/students/:userId', adaptLambda(instructorUpdateStudentHandler));
 
 const PORT = process.env.PORT || 4000;
-app.listen(PORT, () => {
+app.listen(PORT, '0.0.0.0', () => {
   console.log(`Online Exam Backend (Lambda local runner) listening on http://localhost:${PORT}`);
 });
