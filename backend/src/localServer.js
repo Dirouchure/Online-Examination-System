@@ -79,6 +79,31 @@ app.get("/health", (_req, res) => {
   res.json({ status: "ok", service: "online-exam-lambda-local" });
 });
 
+app.get("/health/status", async (_req, res) => {
+  const [dynamodbResult, s3Result] = await Promise.allSettled([
+    rawDynamoClient.send(
+      new DescribeTableCommand({
+        TableName: TABLES.USERS,
+      }),
+    ),
+    s3Client.send(
+      new HeadBucketCommand({
+        Bucket: S3_BUCKET_NAME,
+      }),
+    ),
+  ]);
+
+  const dynamodb = dynamodbResult.status === "fulfilled";
+  const s3 = s3Result.status === "fulfilled";
+  const status = dynamodb && s3 ? "ok" : "degraded";
+
+  res.status(status === "ok" ? 200 : 503).json({
+    status,
+    dynamodb: dynamodb ? "connected" : "disconnected",
+    s3: s3 ? "connected" : "disconnected",
+  });
+});
+
 app.get("/health/dynamodb", async (_req, res) => {
   try {
     const result = await rawDynamoClient.send(
