@@ -2,7 +2,9 @@ require("dotenv").config();
 const express = require("express");
 const cors = require("cors");
 const { DescribeTableCommand } = require("@aws-sdk/client-dynamodb");
+const { HeadBucketCommand } = require("@aws-sdk/client-s3");
 const { rawDynamoClient, TABLES } = require("./lib/dynamoClient");
+const { s3Client, S3_BUCKET_NAME } = require("./lib/s3Client");
 
 const registerHandler = require("./handlers/auth/register").handler;
 const loginHandler = require("./handlers/auth/login").handler;
@@ -100,6 +102,32 @@ app.get("/health/dynamodb", async (_req, res) => {
       database: "disconnected",
       error: error.name,
       message: "Unable to access DynamoDB.",
+    });
+  }
+});
+
+app.get("/health/s3", async (_req, res) => {
+  try {
+    await s3Client.send(
+      new HeadBucketCommand({
+        Bucket: S3_BUCKET_NAME,
+      }),
+    );
+
+    res.status(200).json({
+      status: "ok",
+      storage: "connected",
+      region: process.env.AWS_REGION || "eu-north-1",
+      bucket: S3_BUCKET_NAME,
+    });
+  } catch (error) {
+    console.error("S3 health check failed:", error);
+
+    res.status(503).json({
+      status: "error",
+      storage: "disconnected",
+      error: error.name,
+      message: "Unable to access S3 bucket.",
     });
   }
 });
