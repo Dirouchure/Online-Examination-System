@@ -3098,8 +3098,8 @@ html[data-theme='royal'] .question-card {
 }
 
 .auth-login-card {
-  width: 326px;
-  padding: 24px 26px 20px;
+  width: 380px;
+  padding: 30px 32px 24px;
   border-radius: 14px;
   border-color: rgba(56, 189, 248, 0.38);
   background:
@@ -3112,25 +3112,25 @@ html[data-theme='royal'] .question-card {
 }
 
 .auth-login-card h1 {
-  margin-bottom: 18px;
-  font-size: 22px;
+  margin-bottom: 22px;
+  font-size: 26px;
   color: #ffffff;
   text-shadow: 0 0 12px rgba(34, 211, 238, 0.22);
 }
 
 .auth-login-card .reference-field {
-  margin-bottom: 11px;
+  margin-bottom: 14px;
 }
 
 .auth-login-card .reference-field label {
-  margin-bottom: 5px;
-  font-size: 12px;
+  margin-bottom: 6px;
+  font-size: 13px;
 }
 
 .auth-login-card .reference-input-wrap input {
-  height: 38px;
-  border-radius: 8px;
-  font-size: 13px;
+  height: 44px;
+  border-radius: 9px;
+  font-size: 14px;
 }
 
 .auth-login-card .reference-field label,
@@ -3159,10 +3159,12 @@ html[data-theme='royal'] .question-card {
 }
 
 .auth-login-card .reference-login-button {
-  height: 39px;
+  width: 100%;
+  height: 44px;
   border-radius: 9px;
   background: linear-gradient(135deg, #06b6d4 0%, #6366f1 100%);
   color: #ffffff;
+  font-size: 14px;
   box-shadow: 0 12px 24px rgba(99, 102, 241, 0.28);
 }
 
@@ -3432,22 +3434,89 @@ html[data-theme='royal'] .question-card {
 }
 
 @media (max-width: 640px) {
+  .login-scene.reference-login-scene {
+    min-height: 100vh;
+    min-height: 100dvh;
+    justify-content: center;
+    gap: 14px;
+    padding:
+      max(20px, env(safe-area-inset-top))
+      14px
+      max(16px, env(safe-area-inset-bottom));
+    overflow-y: auto;
+  }
+
   .reference-login-card {
-    width: min(234px, calc(100vw - 32px));
+    width: min(234px, calc(100vw - 28px));
   }
 
   .auth-page-card,
   .forgot-password-card {
-    width: min(380px, calc(100vw - 32px));
+    width: min(380px, calc(100vw - 28px));
   }
 
   .auth-login-card {
-    width: min(326px, calc(100vw - 32px));
+    width: min(380px, calc(100vw - 28px));
+    padding: 26px 22px 22px;
+    border-radius: 16px;
+  }
+
+  .auth-login-card h1 {
+    margin-bottom: 20px;
+    font-size: 27px;
+  }
+
+  .auth-login-card .reference-field {
+    margin-bottom: 16px;
+  }
+
+  .auth-login-card .reference-field label {
+    font-size: 14px;
+  }
+
+  .auth-login-card .reference-input-wrap input {
+    height: 48px;
+    font-size: 16px;
+  }
+
+  .auth-login-card .reference-login-button {
+    height: 48px;
+    font-size: 15px;
+  }
+
+  .auth-login-card .reference-forgot-link,
+  .auth-login-card .reference-create-account {
+    font-size: 12px;
+  }
+
+  .reference-credit {
+    flex: 0 0 auto;
+    margin: 0 auto;
   }
 
   .auth-register-card {
     width: calc(100vw - 24px);
     max-height: calc(100vh - 54px);
     padding: 16px;
+  }
+}
+
+@media (max-width: 360px) {
+  .login-scene.reference-login-scene {
+    gap: 10px;
+    padding-inline: 10px;
+  }
+
+  .auth-login-card {
+    width: calc(100vw - 20px);
+    padding: 22px 18px 20px;
+  }
+
+  .auth-login-card h1 {
+    font-size: 24px;
+  }
+
+  .reference-credit {
+    font-size: 9px;
   }
 }
