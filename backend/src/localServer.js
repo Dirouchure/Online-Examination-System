@@ -182,6 +182,19 @@ app.put(
   adaptLambda(instructorUpdateStudentHandler),
 );
 
+app.use((error, _req, res, _next) => {
+  if (error instanceof SyntaxError && error.status === 400 && "body" in error) {
+    return res.status(400).json({
+      error: "Invalid JSON request body.",
+    });
+  }
+
+  console.error("Unhandled server error:", error);
+  return res.status(500).json({
+    error: "Internal server error.",
+  });
+});
+
 const PORT = process.env.PORT || 4000;
 app.listen(PORT, "0.0.0.0", () => {
   console.log(

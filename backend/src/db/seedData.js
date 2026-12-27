@@ -19,7 +19,22 @@ async function findUserByEmail(email) {
 async function ensureUser({ name, email, password, role, academicLevel = null }) {
   const existing = await findUserByEmail(email);
   if (existing) {
-    console.log(`User already exists: ${email}`);
+    await docClient.send(
+      new PutCommand({
+        TableName: TABLES.USERS,
+        Item: {
+          ...existing,
+          name,
+          email,
+          role,
+          academicLevel,
+          active: true,
+          passwordHash: await hashPassword(password),
+          updatedAt: new Date().toISOString(),
+        },
+      })
+    );
+    console.log(`Reset seed account: ${email} (password: ${password})`);
     return existing;
   }
 
