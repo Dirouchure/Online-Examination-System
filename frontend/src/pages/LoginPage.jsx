@@ -4,11 +4,6 @@ import { useAuth } from '../context/AuthContext';
 
 const REMEMBER_EMAIL_KEY = 'cloudexam_remembered_email';
 const REMEMBER_ME_KEY = 'cloudexam_remember_me';
-const DEMO_ACCOUNTS = [
-  { label: 'Admin', email: 'admin@exam.edu', password: 'Password123!' },
-  { label: 'Instructor', email: 'instructor@exam.edu', password: 'Password123!' },
-  { label: 'Student', email: 'student@exam.edu', password: 'Password123!' },
-];
 
 export default function LoginPage() {
   const { login } = useAuth();
@@ -21,7 +16,6 @@ export default function LoginPage() {
   );
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [demoAccount, setDemoAccount] = useState('');
   const [serviceStatus, setServiceStatus] = useState('checking');
 
   useEffect(() => {
@@ -83,29 +77,6 @@ export default function LoginPage() {
         {error && <div className="alert-error">{error}</div>}
 
         <form onSubmit={handleSubmit}>
-          <div className="reference-field demo-account-field">
-            <label htmlFor="demo-account">Demo account</label>
-            <select
-              id="demo-account"
-              value={demoAccount}
-              onChange={(event) => {
-                const account = DEMO_ACCOUNTS.find((item) => item.email === event.target.value);
-                setDemoAccount(event.target.value);
-                if (account) {
-                  setEmail(account.email);
-                  setPassword(account.password);
-                }
-              }}
-            >
-              <option value="">Choose a demo account</option>
-              {DEMO_ACCOUNTS.map((account) => (
-                <option key={account.email} value={account.email}>
-                  {account.label} — {account.email}
-                </option>
-              ))}
-            </select>
-          </div>
-
           <div className="reference-field">
             <label htmlFor="email">Email</label>
             <div className="reference-input-wrap">
